@@ -1,10 +1,18 @@
-# DiffWeave
+# DiffWeave for the AI Era
 
 DiffWeave is a cross-platform graphical diff and three-way merge tool in the spirit of KDiff3, written in C# on
 .NET 11 with Avalonia 12. It compares two or three files or directories, merges files with an editable output pane,
 and works as `git difftool` / `git mergetool`. Its editor is built to be extended by plugins.
 
 ![Three-way merge](docs/images/merge-3way-light.png)
+
+## AI help for merge conflicts
+
+An optional plugin asks an Ollama or Claude model to resolve conflicts: the current one, all of them, or the whole file.
+Each proposal comes with an explanation and a preview, and nothing changes until you accept it. Accepted lines are marked
+`ai:m` in the output. See [docs/ai-merge.md](docs/ai-merge.md) for the setup and what is sent.
+
+![AI proposals for a three-way merge](docs/images/ai-merge-light.png)
 
 ## Features
 

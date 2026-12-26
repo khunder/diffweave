@@ -24,6 +24,8 @@ not affiliated with OpenCode, and OpenCode's *experimental* text generation rout
 
 ## Use
 
+![AI proposals for a three-way merge](images/ai-merge-dark.png)
+
 Open a three-way merge and *View › Assistants Panel*, choose an assistant, optionally type an instruction
 ("keep both log lines"), then *Run on current conflict*, *All unresolved* or *Whole file*. The model is shown below the assistant; open the list to
 load the available ones and pick another. Each proposal shows a rationale, the
