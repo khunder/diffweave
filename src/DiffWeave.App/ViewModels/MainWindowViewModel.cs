@@ -37,6 +37,9 @@ public interface IMainView
     /// <summary>Closes the window (after the unsaved-changes guard).</summary>
     void CloseWindow();
 
+    /// <summary>Shows a pane in its own window: a preview of an input or an editor for the merge output.</summary>
+    void ShowPaneWindow(DiffDocument document, PaneModel pane);
+
     /// <summary>Opens a file or URL with the desktop.</summary>
     void OpenExternal(string pathOrUrl);
 }
@@ -56,6 +59,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDocumentHos
         Plugins = plugins;
         Assistants = new AssistantsViewModel(plugins, () => ActiveDiff);
         Assistants.Message += (_, m) => ShowMessage(m, MessageSeverity.Information);
+        Assistants.Ask = (title, message, buttons) => _view?.Dialogs.AskAsync(title, message, buttons) ?? Task.FromResult(-1);
         plugins.Changed += (_, _) =>
         {
             _view?.RebuildPluginMenu();
@@ -323,6 +327,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDocumentHos
         view.ApplySettings(Settings);
         view.Synchronizer.IsEnabled = IsSyncScrolling;
         view.OpenPaneRequested += async (_, pane) => await ReplacePaneAsync(doc, pane);
+        view.PaneWindowRequested += (_, pane) => _view?.ShowPaneWindow(doc, pane);
         foreach (EditorPane p in view.Panes)
         {
             p.View.CaretMoved += (_, _) => UpdateCaretStatus(p.View);
@@ -591,11 +596,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDocumentHos
         return path is not null && await SaveMergeAsync(merge, path);
     }
 
-    private async Task<bool> SaveMergeAsync(MergeDocument merge, string path)
+    /// <summary>Saves a merge that need not be the active tab, asking over the window that owns <paramref name="dialogs"/>.</summary>
+    public async Task<bool> SaveMergeAsync(MergeDocument merge, IDialogService dialogs)
     {
-        if (merge.UnresolvedCount > 0 && _view is not null)
+        string? path = merge.OutputPath ?? await dialogs.PickSaveFileAsync("Save merge result as", merge.Inputs[1].Path);
+        return path is not null && await SaveMergeAsync(merge, path, dialogs);
+    }
+
+    private async Task<bool> SaveMergeAsync(MergeDocument merge, string path, IDialogService? dialogs = null)
+    {
+        dialogs ??= _view?.Dialogs;
+        if (merge.UnresolvedCount > 0 && dialogs is not null)
         {
-            int answer = await _view.Dialogs.AskAsync(
+            int answer = await dialogs.AskAsync(
                 "Unresolved conflicts",
                 $"{merge.UnresolvedCount} region(s) are still unresolved. Save anyway with conflict markers?",
                 "Save with markers",
@@ -910,9 +923,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDocumentHos
             return;
         }
 
-        if (await m.ChooseAsync(choice))
+        if (await m.ToggleChoiceAsync(choice) is { } result)
         {
-            ShowMessage(choice == ResolutionChoice.Unresolved ? "Region marked unresolved." : $"Chose {label}. {m.UnresolvedCount} unresolved.", MessageSeverity.Information);
+            ShowMessage(result == ResolutionChoice.Unresolved ? $"Region marked unresolved. {m.UnresolvedCount} unresolved." : $"Chose {label}. {m.UnresolvedCount} unresolved.", MessageSeverity.Information);
         }
         else
         {

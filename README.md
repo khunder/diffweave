@@ -26,6 +26,7 @@ and works as `git difftool` / `git mergetool`. Its editor is built to be extende
 * Virtualized rendering: files with 200 000 lines open and scroll smoothly.
 * Plugins: commands, editor decorations, merge lifecycle hooks and *merge assistants* that propose conflict
   resolutions which the user previews and accepts or rejects (all accepted proposals are undoable).
+* Optional plugin for AI-assisted conflict resolution with Ollama or Claude, see [docs/ai-merge.md](docs/ai-merge.md).
 
 | Two-way diff (dark) | Directory comparison | Merge assistants panel |
 | --- | --- | --- |
@@ -47,6 +48,9 @@ The executable is `artifacts/bin/DiffWeave.App/debug/diffweave` (when the SDK is
 ```sh
 dotnet publish src/DiffWeave.App -c Release -r linux-x64 --self-contained -o out/diffweave
 ```
+
+To host DiffWeave inside another Avalonia application, build it as a library with
+`dotnet build src/DiffWeave.App -p:DiffWeaveAsLibrary=true`; see [docs/embedding.md](docs/embedding.md).
 
 On Linux, `packaging/diffweave.desktop` and `packaging/diffweave.png` (also `diffweave.svg`) provide a desktop entry
 and icon, e.g. copy them to `~/.local/share/applications/` and `~/.local/share/icons/hicolor/256x256/apps/`.
@@ -91,7 +95,7 @@ See [docs/git-integration.md](docs/git-integration.md) for a `git mergetool` wal
 | --- | --- |
 | Ctrl+Up / Ctrl+Down | previous / next difference |
 | Ctrl+PgUp / Ctrl+PgDn | previous / next unresolved conflict |
-| Ctrl+1 / Ctrl+2 / Ctrl+3 (or A / B / C outside the output pane) | choose A / B / C for the current region |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 (or A / B / C outside the output pane) | choose A / B / C for the current region; the same choice again makes it unresolved |
 | Ctrl+Shift+M | auto-merge all |
 | Ctrl+S, Ctrl+Shift+S | save, save as |
 | Ctrl+Z / Ctrl+Y | undo / redo |
@@ -105,6 +109,7 @@ See [docs/git-integration.md](docs/git-integration.md) for a `git mergetool` wal
 | `src/DiffWeave.Extensibility` | Public, versioned extension API (no dependencies). |
 | `src/DiffWeave.Core` | Text model, diff and alignment algorithms, merge engine, directory comparison, plugin manager. UI-free. |
 | `src/DiffWeave.App` | The Avalonia application (`diffweave`). |
+| `plugins/` | Optional plugins: AI merge assistants through OpenCode. |
 | `samples/` | A deterministic sample plugin (whitespace-normalizing merge assistant). |
 | `tests/` | Core and headless UI tests. |
 | `docs/` | [Architecture](docs/architecture.md), [UI](docs/ui.md), [extensibility](docs/extensibility.md), [git integration](docs/git-integration.md), [future assistant use-cases](docs/ai-extension-points.md). |

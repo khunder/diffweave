@@ -44,12 +44,23 @@ public partial class EditorPane : UserControl
             }
         };
         OpenButton.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
+        PreviewButton.Click += (_, _) => WindowRequested?.Invoke(this, EventArgs.Empty);
+        EditButton.Click += (_, _) => WindowRequested?.Invoke(this, EventArgs.Empty);
         View.GotFocus += (_, _) => SetActive(true);
         View.LostFocus += (_, _) => SetActive(false);
     }
 
     /// <summary>Raised when the user clicks the open button.</summary>
     public event EventHandler? OpenRequested;
+
+    /// <summary>Raised when the user clicks the preview or edit button.</summary>
+    public event EventHandler? WindowRequested;
+
+    /// <summary>The preview button (input panes).</summary>
+    public Button PreviewButton => PartPreviewButton;
+
+    /// <summary>The edit button (output pane).</summary>
+    public Button EditButton => PartEditButton;
 
     /// <summary>The text view.</summary>
     public DiffTextView View => PartView;

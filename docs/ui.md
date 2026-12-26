@@ -75,6 +75,9 @@ kind per pane). Alignment rows are the common coordinate system:
 
 `DiffDocumentView` builds the layout: `A | B` for two files, `A | B | C` for three, and for merges the inputs on top
 (base hidden for two-way merges) with the editable OUTPUT pane below a splitter.
+The output gutter labels each line taken from a change: `A`, `B`, `C`, `B+C`, `C+B`, `m` (edited by hand) or `ai:m`
+(accepted from a merge assistant; a later hand edit turns it into `m`). The eye button of an input pane opens a read-only
+preview window, the pencil of the output pane an editor window (`PaneWindow`) that works on the same live output.
 
 ## Documents and view models
 
@@ -106,7 +109,8 @@ continues on the UI thread through `await`; registry events raised off the UI th
 | `IEditorDecorationProvider` | Collected per pane on a background thread when a document opens, when plugins change and (debounced) after output edits. `GutterMark` → gutter dot, `LineHighlight` → background layer, `InlineHighlight` → underline in the inline layer. Style keys map to theme kinds: `Decoration.Info/Warning/Error/Accent`. |
 | `IMergeLifecycleHook` | `BeforeResolve`/`AfterResolve` around every A/B/C choice, `BeforeSave` before writing; a veto cancels the action and shows the hook's message in the status bar. |
 
-No AI functionality is part of the application; the assistants panel is a neutral host for proposal-producing
+Assistants that send data out (`UsesNetwork` or `IExternalMergeAssistant`) run only after the user agrees to the
+destination and data shown. No AI functionality is part of the application; the assistants panel is a neutral host for proposal-producing
 plugins (see `docs/ai-extension-points.md`). The repository's sample plugin (`samples/DiffWeave.Samples.WhitespacePlugin`)
 is a deterministic whitespace normalizer used by the UI tests.
 

@@ -9,6 +9,10 @@
     <Project Path="tests/DiffWeave.App.Tests/DiffWeave.App.Tests.csproj" />
     <Project Path="tests/DiffWeave.Core.Tests/TestPlugin/DiffWeave.Core.Tests.TestPlugin.csproj" />
   </Folder>
+  <Folder Name="/plugins/">
+    <Project Path="plugins/DiffWeave.Plugins.OpenCode/DiffWeave.Plugins.OpenCode.csproj" />
+    <Project Path="plugins/DiffWeave.Plugins.OpenCode.Tests/DiffWeave.Plugins.OpenCode.Tests.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/DiffWeave.Samples.WhitespacePlugin/DiffWeave.Samples.WhitespacePlugin.csproj" />
     <Project Path="samples/DiffWeave.Samples.WhitespacePlugin.Tests/DiffWeave.Samples.WhitespacePlugin.Tests.csproj" />

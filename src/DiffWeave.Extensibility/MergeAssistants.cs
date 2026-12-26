@@ -177,6 +177,60 @@ public interface IMergeAssistant
     Task<MergeAssistantResult> RunAsync(MergeAssistantRequest request, CancellationToken cancellationToken);
 }
 
+/// <summary>What an assistant is about to send outside the process; shown to the user when asking for consent.</summary>
+/// <param name="Destination">Who receives the data (service and model). Consent is remembered per destination.</param>
+/// <param name="Data">Which data is sent.</param>
+public sealed record AssistantDisclosure(string Destination, string Data);
+
+/// <summary>
+/// Optional companion of <see cref="IMergeAssistant"/> for assistants that call a service: describes what leaves the
+/// process and how long a run may take. Added in API version 1.1.
+/// </summary>
+public interface IExternalMergeAssistant : IMergeAssistant
+{
+    /// <summary>Describes what running <paramref name="request"/> would send. Must not send anything itself.</summary>
+    AssistantDisclosure Describe(MergeAssistantRequest request);
+
+    /// <summary>The time the host should allow for <paramref name="request"/> instead of its default timeout.</summary>
+    TimeSpan GetTimeout(MergeAssistantRequest request);
+}
+
+/// <summary>
+/// Optional companion of <see cref="IMergeAssistant"/> for assistants that work with a choice of models: the host shows
+/// the model and lets the user change it. Added in API version 1.1.
+/// </summary>
+public interface IModelMergeAssistant : IMergeAssistant
+{
+    /// <summary>The model used for the next run; null when the assistant picks one. The assistant persists the value.</summary>
+    string? Model { get; set; }
+
+    /// <summary>Label of the "let the assistant pick" entry; null when a model must be named.</summary>
+    string? AutomaticModelLabel { get; }
+
+    /// <summary>Lists the available models. Must not send any merge text.</summary>
+    Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Keys and values the host puts into <see cref="MergeAssistantRequest.Options"/>.</summary>
+public static class MergeAssistantOptions
+{
+    /// <summary>What the user asked about. Missing: the targeted regions one by one.</summary>
+    public const string Scope = "scope";
+
+    /// <summary>
+    /// Value of <see cref="Scope"/>: the merge as a whole. The targets are all changes, resolved ones included; the
+    /// assistant should resolve the conflicts and propose changes to other regions only where they no longer fit.
+    /// </summary>
+    public const string WholeFile = "file";
+
+    /// <summary>Whether a request is about the whole file.</summary>
+    public static bool IsWholeFile(this MergeAssistantRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.Options.TryGetValue(Scope, out string? scope) && scope == WholeFile;
+    }
+}
+
 /// <summary>Registry of merge assistants.</summary>
 public interface IMergeAssistantRegistry
 {

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional plugin: AI merge assistants (Ollama and Claude) that run through a local OpenCode server. -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- The stateless text generation route is experimental in OpenCode. -->
+    <NoWarn>$(NoWarn);OPENCODE001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenCodeDotNet.Sdk" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The host provides DiffWeave.Extensibility at run time: do not copy it next to the plugin. -->
+    <ProjectReference Include="..\..\src\DiffWeave.Extensibility\DiffWeave.Extensibility.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="DiffWeave.Plugins.OpenCode.Tests" />
+  </ItemGroup>
+</Project>

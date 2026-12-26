@@ -320,7 +320,7 @@ public sealed class MergeSession
                 continue;
             }
 
-            changes.Add((p.RegionId, _resolutions[p.RegionId], new RegionResolution(ResolutionChoice.Custom, [.. p.ReplacementLines])));
+            changes.Add((p.RegionId, _resolutions[p.RegionId], new RegionResolution(ResolutionChoice.Custom, [.. p.ReplacementLines], FromAssistant: true)));
         }
 
         Apply(changes, MergeChangeKind.Batch);
@@ -542,7 +542,7 @@ public sealed class MergeSession
     }
 
     private static bool SameCustom(RegionResolution a, RegionResolution b)
-        => a.CustomLines is null ? b.CustomLines is null : b.CustomLines is not null && a.CustomLines.SequenceEqual(b.CustomLines);
+        => a.FromAssistant != b.FromAssistant ? false : a.CustomLines is null ? b.CustomLines is null : b.CustomLines is not null && a.CustomLines.SequenceEqual(b.CustomLines);
 
     private void EndBatch()
     {

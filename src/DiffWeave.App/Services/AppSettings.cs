@@ -81,6 +81,9 @@ public sealed class AppSettings
     /// <summary>Show the assistants side panel.</summary>
     public bool ShowAssistantsPanel { get; set; }
 
+    /// <summary>Width of the assistants side panel.</summary>
+    public double AssistantsPanelWidth { get; set; } = 340;
+
     /// <summary>Last used layout ("TwoWay", "ThreeWay", "Merge", "Directory").</summary>
     public string LastLayout { get; set; } = "TwoWay";
 
@@ -208,6 +211,18 @@ public static class AppPaths
     /// <summary>The user plugin directory.</summary>
     public static string UserPluginDirectory => Path.Combine(ConfigDirectory, "plugins");
 
-    /// <summary>The plugin directory next to the executable.</summary>
-    public static string AppPluginDirectory => Path.Combine(AppContext.BaseDirectory, "plugins");
+    /// <summary>
+    /// The plugin directory next to the DiffWeave assembly: next to the executable, or next to <c>diffweave.dll</c>
+    /// when another application loaded it as a library.
+    /// </summary>
+    public static string AppPluginDirectory
+    {
+        get
+        {
+            // Empty for a single-file executable.
+            string location = typeof(AppPaths).Assembly.Location;
+            string? directory = location.Length == 0 ? null : Path.GetDirectoryName(location);
+            return Path.Combine(directory ?? AppContext.BaseDirectory, "plugins");
+        }
+    }
 }

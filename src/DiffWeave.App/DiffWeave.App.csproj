@@ -6,6 +6,17 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+  <!--
+    dotnet build src/DiffWeave.App -p:DiffWeaveAsLibrary=true
+    builds diffweave.dll as a class library (no executable, no copies of the Avalonia packages) into
+    artifacts/bin/DiffWeave.App/<configuration>_library/, for applications that host DiffWeave in their own process
+    (see DiffWeave.App.Embedding.DiffWeaveHost and docs/embedding.md).
+  -->
+  <PropertyGroup Condition="'$(DiffWeaveAsLibrary)' == 'true'">
+    <OutputType>Library</OutputType>
+    <ApplicationManifest />
+    <ArtifactsPivots>$(Configuration.ToLowerInvariant())_library</ArtifactsPivots>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

@@ -1,9 +1,9 @@
 # AI-assisted merging: extension points (design)
 
-> **Status: NOT IMPLEMENTED.** This document describes how assisted-merge features could be added *later*, as
-> plugins, on top of the extension API that exists today. DiffWeave itself contains no model calls, no AI
-> dependencies, no network code and no prompt templates. The only shipped merge assistant is the deterministic
-> whitespace sample in `samples/`.
+> **Status: PARTLY IMPLEMENTED.** Proposing resolutions exists as an optional plugin, see [ai-merge.md](ai-merge.md),
+> together with the consent prompt (kept per merge and destination, not persisted), user instructions, cancellation
+> and the stale check. Redaction hooks, the audit log, proposal groups and risk reviews are still design only.
+> DiffWeave itself contains no model calls, no AI dependencies and no prompt templates.
 
 ## 1. Goals and non-goals
 

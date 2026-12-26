@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DiffWeave.App.Cli;
 using DiffWeave.App.Controls;
+using DiffWeave.App.Documents;
 using DiffWeave.App.Editor;
 using DiffWeave.App.Services;
 using DiffWeave.App.ViewModels;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window, IMainView
 
     private readonly DispatcherTimer _diskTimer;
     private DiffTextView? _activeTextView;
+    private readonly List<PaneWindow> _paneWindows = [];
     private bool _closeConfirmed;
 
     /// <summary>Required by the XAML loader; creates a window with default services.</summary>
@@ -33,6 +35,8 @@ public partial class MainWindow : Window, IMainView
     /// <summary>Creates the window for a view model.</summary>
     public MainWindow(MainWindowViewModel vm)
     {
+        // Before the XAML is loaded: an embedded window gets its palette here (the stand-alone App has it already).
+        Embedding.DiffWeaveHost.PrepareWindow(this, vm.Settings.Palette);
         InitializeComponent();
         DataContext = vm;
         ViewModel = vm;
@@ -66,7 +70,13 @@ public partial class MainWindow : Window, IMainView
             {
                 OnTabChanged();
             }
+            else if (e.PropertyName == nameof(MainWindowViewModel.IsAssistantsPanelVisible))
+            {
+                UpdateAssistantsColumn();
+            }
         };
+        vm.Tabs.CollectionChanged += (_, _) => CloseOrphanedPaneWindows();
+        UpdateAssistantsColumn();
         BuildFontMenu();
         RebuildPluginMenu();
         RebuildRecentMenu();
@@ -132,6 +142,50 @@ public partial class MainWindow : Window, IMainView
         return Path.Combine(AppContext.BaseDirectory, "docs", file);
     }
 
+    /// <summary>The open preview and edit windows.</summary>
+    public IReadOnlyList<PaneWindow> PaneWindows => _paneWindows;
+
+    /// <inheritdoc />
+    public void ShowPaneWindow(DiffDocument document, PaneModel pane)
+    {
+        if (_paneWindows.FirstOrDefault(w => w.Model == pane) is { } open)
+        {
+            open.Activate();
+            return;
+        }
+
+        PaneWindow? window = null;
+        Func<Task<bool>>? save = document is MergeDocument merge && pane == merge.OutputPaneModel
+            ? () => ViewModel.SaveMergeAsync(merge, Dialogs is DialogService ? new DialogService(window!) : Dialogs)
+            : null;
+        window = new PaneWindow(document, pane, ViewModel.Settings, save) { Icon = Icon };
+        _paneWindows.Add(window);
+        window.Closed += (_, _) => _paneWindows.Remove(window);
+        window.Show(this);
+    }
+
+    private void CloseOrphanedPaneWindows()
+    {
+        foreach (PaneWindow w in _paneWindows.Where(w => ViewModel.Tabs.All(t => t.Diff != w.Document)).ToList())
+        {
+            w.Close();
+        }
+    }
+
+    /// <summary>The splitter resizes the panel's column, which takes no space while the panel is hidden.</summary>
+    private void UpdateAssistantsColumn()
+    {
+        ColumnDefinition column = ContentGrid.ColumnDefinitions[2];
+        bool visible = ViewModel.IsAssistantsPanelVisible;
+        if (!visible && column.ActualWidth > 0)
+        {
+            ViewModel.Settings.AssistantsPanelWidth = column.ActualWidth;
+        }
+
+        column.MinWidth = visible ? 260 : 0;
+        column.Width = new GridLength(visible ? Math.Max(260, ViewModel.Settings.AssistantsPanelWidth) : 0);
+    }
+
     /// <inheritdoc />
     public void OpenExternal(string pathOrUrl)
     {
@@ -158,6 +212,11 @@ public partial class MainWindow : Window, IMainView
         if (Application.Current is App app)
         {
             app.ApplyAppearance(ViewModel.Settings.Theme, ViewModel.Settings.Palette);
+        }
+        else
+        {
+            // Loaded as a library by another application: its theme stays, the palette and styles are added.
+            Embedding.DiffWeaveHost.PrepareWindow(this, ViewModel.Settings.Palette);
         }
     }
 
@@ -539,6 +598,16 @@ public partial class MainWindow : Window, IMainView
     protected override void OnClosed(EventArgs e)
     {
         _diskTimer.Stop();
+        foreach (PaneWindow w in _paneWindows.ToList())
+        {
+            w.Close();
+        }
+
+        if (ViewModel.IsAssistantsPanelVisible && ContentGrid.ColumnDefinitions[2].ActualWidth > 0)
+        {
+            ViewModel.Settings.AssistantsPanelWidth = ContentGrid.ColumnDefinitions[2].ActualWidth;
+        }
+
         if (WindowState == WindowState.Normal)
         {
             ViewModel.Settings.WindowWidth = Width;

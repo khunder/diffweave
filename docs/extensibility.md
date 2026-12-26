@@ -142,8 +142,9 @@ diagnostics, proposals for unknown regions or duplicates dropped, confidences cl
 as **one undoable step** (`MergeSession.ApplyProposals`).
 
 Declare `Capabilities` honestly: `Deterministic` for pure functions of the request, `RequiresUserInstruction` if the
-UI must ask for text first, and `UsesNetwork` if any data leaves the process (the host then requires per-file consent;
-see [ai-extension-points.md](ai-extension-points.md)).
+UI must ask for text first, and `UsesNetwork` if any data leaves the process (the host then asks for consent, per merge
+and destination). Such assistants should implement `IExternalMergeAssistant` (API 1.1) to name the destination and the
+data, and to request a longer timeout; [ai-merge.md](ai-merge.md) describes one.
 
 ### Editor decorations
 

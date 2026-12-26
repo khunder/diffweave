@@ -154,7 +154,7 @@ public class PluginTests
         PluginState StateOf(string id) => plugins.First(p => p.Id == id).State;
         plugins.Should().Contain(p => p.Manifest == null && p.State == PluginState.InvalidManifest && p.Id == "bad");
         StateOf("test.future").Should().Be(PluginState.Incompatible);
-        plugins.First(p => p.Id == "test.future").Error.Should().Contain("1.0");
+        plugins.First(p => p.Id == "test.future").Error.Should().Contain(ExtensibilityApi.ApiVersion);
         StateOf("test.throwinit").Should().Be(PluginState.Faulted);
         plugins.First(p => p.Id == "test.throwinit" && p.State == PluginState.Faulted).Error.Should().Contain("boom in Initialize");
         plugins.Should().Contain(p => p.Id == "test.throwinit" && p.State == PluginState.InvalidManifest, "duplicate ids are rejected");

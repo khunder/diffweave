@@ -43,6 +43,9 @@ public sealed class PaneModel
     /// <summary>Placeholder rows (unresolved conflicts in the output pane).</summary>
     public IReadOnlyList<PhantomRow> PhantomRows { get; internal set; } = [];
 
+    /// <summary>Width in characters of the gutter's label column; 0 for panes without labels.</summary>
+    public int GutterLabelColumns { get; internal init; }
+
     /// <summary>Header title.</summary>
     public string Title { get; internal set; } = string.Empty;
 

@@ -71,6 +71,9 @@ public readonly record struct InlineDecoration(int Line, int StartColumn, int Le
 /// <summary>A marker in the gutter (decoration mark) with an optional tooltip.</summary>
 public readonly record struct GutterMark(int Line, HighlightKind Kind, string? Tooltip = null);
 
+/// <summary>A short text in the gutter's label column (see <see cref="Controls.DiffTextView.GutterLabelColumns"/>).</summary>
+public readonly record struct GutterLabel(int Line, string Text, HighlightKind Kind);
+
 /// <summary>A thin horizontal marker drawn above <see cref="BeforeLine"/>: shows where lines exist only in the other pane.</summary>
 public readonly record struct GapMarker(int BeforeLine, HighlightKind Kind);
 
@@ -86,6 +89,9 @@ public sealed class DecorationSink
     /// <summary>Gutter marks (gutter layer).</summary>
     public List<GutterMark> Marks { get; } = [];
 
+    /// <summary>Gutter labels (gutter layer).</summary>
+    public List<GutterLabel> Labels { get; } = [];
+
     /// <summary>Gap markers (background layer).</summary>
     public List<GapMarker> Gaps { get; } = [];
 
@@ -95,6 +101,7 @@ public sealed class DecorationSink
         Lines.Clear();
         Inlines.Clear();
         Marks.Clear();
+        Labels.Clear();
         Gaps.Clear();
     }
 }

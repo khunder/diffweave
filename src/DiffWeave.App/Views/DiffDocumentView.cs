@@ -20,6 +20,7 @@ public sealed class DiffDocumentView : Grid
     private readonly ScrollSynchronizer _sync = new();
     private readonly OverviewRuler _ruler = new();
     private EditorPane? _reference;
+    private bool _caretMoved;
 
     /// <summary>Creates the view for a document.</summary>
     public DiffDocumentView(DiffDocument document)
@@ -33,6 +34,9 @@ public sealed class DiffDocumentView : Grid
 
     /// <summary>Raised when the user asks to open another file in a pane (argument: pane index).</summary>
     public event EventHandler<int>? OpenPaneRequested;
+
+    /// <summary>Raised when the user asks to show a pane in its own window.</summary>
+    public event EventHandler<PaneModel>? PaneWindowRequested;
 
     /// <summary>The document.</summary>
     public DiffDocument Document { get; }
@@ -61,6 +65,15 @@ public sealed class DiffDocumentView : Grid
     /// <summary>Applies appearance settings to all panes.</summary>
     public void ApplySettings(AppSettings s)
     {
+        foreach (EditorPane p in _panes)
+        {
+            ApplySettings(p.View, s);
+        }
+    }
+
+    /// <summary>Applies appearance settings to a text view.</summary>
+    public static void ApplySettings(DiffTextView view, AppSettings s)
+    {
         FontFamily family;
         try
         {
@@ -71,15 +84,12 @@ public sealed class DiffDocumentView : Grid
             family = FontFamily.Parse(DiffTextView.DefaultFontFamily);
         }
 
-        foreach (EditorPane p in _panes)
-        {
-            p.View.FontFamily = family;
-            p.View.FontSize = s.FontSize;
-            p.View.TabSize = s.TabSize;
-            p.View.ShowWhitespace = s.ShowWhitespace;
-            p.View.ShowLineNumbers = s.ShowLineNumbers;
-            p.View.WordWrap = s.WordWrap;
-        }
+        view.FontFamily = family;
+        view.FontSize = s.FontSize;
+        view.TabSize = s.TabSize;
+        view.ShowWhitespace = s.ShowWhitespace;
+        view.ShowLineNumbers = s.ShowLineNumbers;
+        view.WordWrap = s.WordWrap;
     }
 
     /// <summary>Scrolls the current block into view in all panes.</summary>
@@ -199,11 +209,24 @@ public sealed class DiffDocumentView : Grid
 
         pane.View.DecorationSources.Add(model.PluginDecorations);
         pane.SetHeader(model.Badge, model.BadgeResourceKey, model.Title, model.Path, model.Info);
-        pane.OpenButton.IsVisible = model.Role != Extensibility.PaneRole.Output;
+        bool isOutput = model.Role == Extensibility.PaneRole.Output;
+        pane.OpenButton.IsVisible = pane.PreviewButton.IsVisible = !isOutput;
+        pane.EditButton.IsVisible = isOutput;
+        pane.View.GutterLabelColumns = model.GutterLabelColumns;
+        pane.WindowRequested += (_, _) => PaneWindowRequested?.Invoke(this, model);
         pane.OpenRequested += (_, _) => OpenPaneRequested?.Invoke(this, model.Index);
         pane.View.GotFocus += (_, _) => ActivePane = pane;
         pane.View.PointerReleased += (_, _) => SelectBlockAtCaret(pane, model);
-        pane.View.KeyUp += (_, _) => SelectBlockAtCaret(pane, model);
+        pane.View.CaretMoved += (_, _) => _caretMoved = true;
+        pane.View.KeyUp += (_, _) =>
+        {
+            // Only when the key moved the caret: after Ctrl+1/2/3 the text under an unmoved caret may belong to another
+            // region, and the next choice would then go there.
+            if (_caretMoved)
+            {
+                SelectBlockAtCaret(pane, model);
+            }
+        };
         _sync.Add(pane.View, model.Index);
         _panes.Add(pane);
         return pane;
@@ -226,6 +249,7 @@ public sealed class DiffDocumentView : Grid
 
     private void OnMappingChanged()
     {
+        _caretMoved = false;
         PaneMapping? m = Document.Mapping;
         _sync.Mapping = m;
         _ruler.Mapping = m;

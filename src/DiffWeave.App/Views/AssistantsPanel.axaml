@@ -51,14 +51,26 @@
                      Foreground="{DynamicResource DW.Subtle}" />
           <TextBlock Text="{Binding SelectedAssistant.CapabilitiesText, FallbackValue=''}" FontSize="11"
                      Foreground="{DynamicResource DW.Subtle}" FontStyle="Italic" />
+          <DockPanel IsVisible="{Binding HasModels}">
+            <TextBlock DockPanel.Dock="Left" Text="Model" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"
+                       Foreground="{DynamicResource DW.Subtle}" />
+            <ComboBox x:Name="ModelCombo" HorizontalAlignment="Stretch" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                      IsEnabled="{Binding !IsBusy}" ToolTip.Tip="The model used by this assistant; open the list to load the available models"
+                      AutomationProperties.Name="Model" />
+          </DockPanel>
+          <TextBox x:Name="InstructionBox" Text="{Binding Instruction}" PlaceholderText="Optional instruction, e.g. keep both log lines"
+                   TextWrapping="Wrap" MaxHeight="80" FontSize="12" AutomationProperties.Name="Instruction for the assistant" />
         </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,10,0,4">
+        <WrapPanel Grid.Row="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" Margin="0,10,0,4">
           <Button x:Name="RunCurrentButton" Classes="accent" Content="Run on current conflict" Command="{Binding RunForCurrentCommand}" />
           <Button x:Name="RunAllButton" Content="All unresolved" Command="{Binding RunForAllCommand}" />
-        </StackPanel>
+          <Button x:Name="RunFileButton" Content="Whole file" Command="{Binding RunForFileCommand}"
+                  ToolTip.Tip="One request about the whole merge: resolves all conflicts together and checks the merged changes" />
+          <Button x:Name="CancelRunButton" Content="Cancel" Command="{Binding CancelRunCommand}" IsVisible="{Binding IsBusy}" />
+        </WrapPanel>
         <TextBlock Grid.Row="2" Text="{Binding StatusText}" FontSize="11.5" Foreground="{DynamicResource DW.Subtle}" Margin="0,2,0,8"
                    TextWrapping="Wrap" />
-        <Grid Grid.Row="3" RowDefinitions="*,Auto,Auto">
+        <Grid Grid.Row="3" x:Name="ResultGrid" RowDefinitions="Auto,*,Auto">
           <ListBox x:Name="ProposalList" ItemsSource="{Binding Proposals}" SelectedItem="{Binding SelectedProposal}"
                    Background="Transparent" AutomationProperties.Name="Proposals">
             <ListBox.Styles>
@@ -98,12 +110,12 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <StackPanel Grid.Row="1" Spacing="4" IsVisible="{Binding HasProposals}" Margin="0,4,0,0">
-            <TextBlock Text="Preview (current output → proposal)" FontSize="11.5" Foreground="{DynamicResource DW.Subtle}" />
-            <Border BorderBrush="{DynamicResource DW.Pane.Border}" BorderThickness="1" Height="150">
+          <DockPanel Grid.Row="1" IsVisible="{Binding HasProposals}" Margin="0,4,0,0">
+            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,4" Text="Preview (current output → proposal)" FontSize="11.5" Foreground="{DynamicResource DW.Subtle}" />
+            <Border BorderBrush="{DynamicResource DW.Pane.Border}" BorderThickness="1">
               <c:DiffTextView x:Name="PreviewView" ShowLineNumbers="False" AutomationProperties.Name="Proposal preview" />
             </Border>
-          </StackPanel>
+          </DockPanel>
           <ItemsControl Grid.Row="2" ItemsSource="{Binding Diagnostics}" Margin="0,6,0,0">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">

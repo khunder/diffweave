@@ -19,6 +19,7 @@ public sealed class MergeDocument : DiffDocument
     private readonly AlignmentDecorationSource[] _decorations = new AlignmentDecorationSource[3];
     private readonly OutputDecorationSource _outputDecorations;
     private readonly PaneModel _outputPane;
+    private readonly Dictionary<int, HashSet<int>> _editedStableLines = [];
     private long _version;
     private long _savedVersion;
 
@@ -50,6 +51,7 @@ public sealed class MergeDocument : DiffDocument
         {
             Title = outputLabel ?? (outputPath is null ? "Merge result (unsaved)" : Path.GetFileName(outputPath)),
             Path = outputPath,
+            GutterLabelColumns = 4,
         };
         _outputDecorations = new OutputDecorationSource(this);
         _outputPane.DiffDecorations = _outputDecorations;
@@ -239,6 +241,53 @@ public sealed class MergeDocument : DiffDocument
         return true;
     }
 
+    /// <summary>
+    /// Chooses like <see cref="ChooseAsync"/>, except that choosing what the current region already has makes it
+    /// unresolved again. Returns the resulting choice, or null when nothing was done.
+    /// </summary>
+    public async Task<ResolutionChoice?> ToggleChoiceAsync(ResolutionChoice choice)
+    {
+        ResolutionChoice effective = CurrentRegion is >= 0 and int region && Session.GetResolution(region).Choice == choice
+            ? ResolutionChoice.Unresolved
+            : choice;
+        return await ChooseAsync(effective).ConfigureAwait(true) ? effective : null;
+    }
+
+    /// <summary>
+    /// Where a region's output comes from: "A", "B", "C", "B+C", "C+B", "m" (edited by hand), "ai:m" (accepted from an
+    /// assistant); empty for unresolved regions.
+    /// </summary>
+    public string OriginLabel(int region)
+    {
+        RegionResolution r = Session.GetResolution(region);
+        return r.Choice switch
+        {
+            ResolutionChoice.Base => "A",
+            ResolutionChoice.Left => "B",
+            ResolutionChoice.Right => "C",
+            ResolutionChoice.LeftThenRight => "B+C",
+            ResolutionChoice.RightThenLeft => "C+B",
+            ResolutionChoice.Custom => r.FromAssistant ? "ai:m" : "m",
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>The gutter label of an output line; empty for unchanged text.</summary>
+    public string OutputLineLabel(int line)
+    {
+        MergeOutput output = OutputSource.Output;
+        int region = output.GetRegionOfLine(line);
+        if (Session.Regions[region].IsChange)
+        {
+            return OriginLabel(region);
+        }
+
+        // An edit in unchanged text turns the whole (possibly long) region into custom text: label only what differs.
+        return _editedStableLines.TryGetValue(region, out HashSet<int>? edited) && edited.Contains(line - output.GetOutputRange(region).Start)
+            ? OriginLabel(region)
+            : string.Empty;
+    }
+
     /// <summary>Runs the automatic merge over all unresolved regions.</summary>
     public int AutoMergeAll() => Session.AutoResolve();
 
@@ -336,6 +385,7 @@ public sealed class MergeDocument : DiffDocument
         MergeOutput output = OutputSource.Output;
         Mapping = new PaneMapping(output.Alignment, Classify);
         List<PhantomRow> phantoms = [];
+        _editedStableLines.Clear();
         for (int i = 0; i < Session.Regions.Count; i++)
         {
             MergeRegion region = Session.Regions[i];
@@ -343,6 +393,21 @@ public sealed class MergeDocument : DiffDocument
             {
                 string label = region.IsConflict ? "unresolved conflict — choose A, B or C (Ctrl+1/2/3)" : "unresolved change — choose A, B or C";
                 phantoms.Add(new PhantomRow(output.GetOutputRange(i).Start, label, HighlightKind.Conflict));
+            }
+            else if (region.IsConflict && output.GetOutputRange(i).Count == 0)
+            {
+                // Without a line there is no gutter label to show the choice.
+                phantoms.Add(new PhantomRow(output.GetOutputRange(i).Start, $"{OriginLabel(i)} — no lines", HighlightKind.Resolved));
+            }
+            else if (!region.IsChange && Session.GetResolution(i).Choice == ResolutionChoice.Custom)
+            {
+                HashSet<int> edited = [];
+                foreach (DiffHunk h in LineDiffer.Diff(Session.GetLinesForChoice(i, ResolutionChoice.Base), Session.GetCurrentLines(i)).Hunks)
+                {
+                    edited.UnionWith(Enumerable.Range(h.StartB, h.CountB));
+                }
+
+                _editedStableLines[i] = edited;
             }
         }
 
@@ -430,6 +495,11 @@ public sealed class MergeDocument : DiffDocument
                 if (k != HighlightKind.None)
                 {
                     sink.Lines.Add(new LineDecoration(line, k));
+                }
+
+                if (doc.OutputLineLabel(line) is { Length: > 0 } label)
+                {
+                    sink.Labels.Add(new GutterLabel(line, label, k == HighlightKind.None ? HighlightKind.Changed : k));
                 }
 
                 if (region != prevRegion && doc.Session.Regions[region].IsConflict && doc.Session.GetResolution(region).IsResolved && o.GetOutputRange(region).Start == line)

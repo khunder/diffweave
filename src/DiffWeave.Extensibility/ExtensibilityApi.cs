@@ -12,7 +12,7 @@ namespace DiffWeave.Extensibility;
 public static class ExtensibilityApi
 {
     /// <summary>The version of the extension API, as <c>major.minor</c>.</summary>
-    public const string ApiVersion = "1.0";
+    public const string ApiVersion = "1.1";
 
     /// <summary>The parsed form of <see cref="ApiVersion"/>.</summary>
     public static Version Version { get; } = new(ApiVersion);

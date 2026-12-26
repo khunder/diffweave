@@ -297,7 +297,7 @@
       </StackPanel>
     </Border>
 
-    <Grid x:Name="ContentGrid" ColumnDefinitions="*,Auto,Auto" Margin="6,4,6,6">
+    <Grid x:Name="ContentGrid" ColumnDefinitions="*,Auto,0" Margin="6,4,6,6">
       <TabControl x:Name="Tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" Padding="0" Margin="0">
         <TabControl.ItemTemplate>
           <DataTemplate x:DataType="vm:DocumentTab">
@@ -316,8 +316,8 @@
           </DataTemplate>
         </TabControl.ContentTemplate>
       </TabControl>
-      <GridSplitter Grid.Column="1" Width="6" Background="Transparent" IsVisible="{Binding IsAssistantsPanelVisible}" />
-      <v:AssistantsPanel Grid.Column="2" x:Name="AssistantsPanelView" Width="340" DataContext="{Binding Assistants}"
+      <GridSplitter Grid.Column="1" x:Name="AssistantsSplitter" Width="6" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" IsVisible="{Binding IsAssistantsPanelVisible}" />
+      <v:AssistantsPanel Grid.Column="2" x:Name="AssistantsPanelView" DataContext="{Binding Assistants}"
                          IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsAssistantsPanelVisible}" />
     </Grid>
   </DockPanel>

@@ -1,0 +1,10 @@
+{
+  "id": "diffweave.opencode",
+  "name": "AI merge assistants (OpenCode)",
+  "version": "0.1.0",
+  "apiVersion": "[1.1,2.0)",
+  "entryAssembly": "DiffWeave.Plugins.OpenCode.dll",
+  "entryType": "DiffWeave.Plugins.OpenCode.OpenCodePlugin",
+  "description": "Proposes conflict resolutions with an Ollama or Claude model through OpenCode.",
+  "authors": [ "DiffWeave contributors" ]
+}

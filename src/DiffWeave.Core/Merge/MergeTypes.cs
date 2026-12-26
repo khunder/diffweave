@@ -65,7 +65,8 @@ public enum ResolutionChoice
 /// <summary>The resolution state of one region.</summary>
 /// <param name="Choice">The choice.</param>
 /// <param name="CustomLines">The lines for <see cref="ResolutionChoice.Custom"/>; <see langword="null"/> otherwise.</param>
-public sealed record RegionResolution(ResolutionChoice Choice, IReadOnlyList<string>? CustomLines = null)
+/// <param name="FromAssistant">True when the custom lines are an accepted assistant proposal, not edited since.</param>
+public sealed record RegionResolution(ResolutionChoice Choice, IReadOnlyList<string>? CustomLines = null, bool FromAssistant = false)
 {
     /// <summary>The unresolved state.</summary>
     public static RegionResolution Unresolved { get; } = new(ResolutionChoice.Unresolved);

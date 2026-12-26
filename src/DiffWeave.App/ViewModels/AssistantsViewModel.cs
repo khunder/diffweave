@@ -6,6 +6,7 @@ using DiffWeave.App.Documents;
 using DiffWeave.App.Editor;
 using DiffWeave.App.Services;
 using DiffWeave.Core.Diff;
+using DiffWeave.Core.Merge;
 using DiffWeave.Core.Plugins;
 using DiffWeave.Extensibility;
 
@@ -69,13 +70,18 @@ public enum ProposalState
 
     /// <summary>Dismissed.</summary>
     Rejected,
+
+    /// <summary>Not applicable any more: the region changed after the assistant looked at it.</summary>
+    Stale,
 }
 
 /// <summary>A proposal shown for review.</summary>
 public sealed partial class ProposalItem : ObservableObject
 {
-    internal ProposalItem(ResolutionProposal proposal, string source, string regionLabel, IReadOnlyList<string> previewLines, IReadOnlyList<HighlightKind> previewKinds)
+    internal ProposalItem(ResolutionProposal proposal, string source, string regionLabel, IReadOnlyList<string> previewLines, IReadOnlyList<HighlightKind> previewKinds, MergeDocument document, RegionResolution baseline)
     {
+        Document = document;
+        Baseline = baseline;
         Proposal = proposal;
         Source = source;
         RegionLabel = regionLabel;
@@ -85,6 +91,22 @@ public sealed partial class ProposalItem : ObservableObject
 
     /// <summary>The proposal.</summary>
     public ResolutionProposal Proposal { get; }
+
+    /// <summary>The merge the proposal was made for.</summary>
+    internal MergeDocument Document { get; }
+
+    /// <summary>The region's resolution when the assistant looked at it.</summary>
+    internal RegionResolution Baseline { get; }
+
+    /// <summary>True when the region still has the resolution the proposal was made for.</summary>
+    internal bool IsCurrent
+    {
+        get
+        {
+            RegionResolution now = Document.Session.GetResolution(Proposal.RegionId);
+            return now.Choice == Baseline.Choice && (now.CustomLines ?? []).SequenceEqual(Baseline.CustomLines ?? [], StringComparer.Ordinal);
+        }
+    }
 
     /// <summary>Assistant display name.</summary>
     public string Source { get; }
@@ -120,6 +142,7 @@ public sealed partial class ProposalItem : ObservableObject
     {
         ProposalState.Accepted => "Accepted",
         ProposalState.Rejected => "Rejected",
+        ProposalState.Stale => "Out of date",
         _ => string.Empty,
     };
 }
@@ -135,7 +158,10 @@ public sealed partial class AssistantsViewModel : ObservableObject
     private readonly Func<DiffDocument?> _document;
     private TaskCompletionSource<int>? _offer;
     private int _offerAccepted;
+    private readonly HashSet<(string Assistant, string Destination, bool WholeFile, MergeDocument Document)> _consents = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> _modelLists = [];
     private CancellationTokenSource? _runCts;
+    private bool _updatingModels;
 
     /// <summary>The documentation pointer shown in the empty state.</summary>
     public const string DocsHint = "docs/extensibility.md";
@@ -152,6 +178,13 @@ public sealed partial class AssistantsViewModel : ObservableObject
     /// <summary>Raised with status messages.</summary>
     public event EventHandler<string>? Message;
 
+    /// <summary>Asks the user a question (title, message, buttons); returns the button index. Without it nothing is ever sent.</summary>
+    public Func<string, string, string[], Task<int>>? Ask { get; set; }
+
+    /// <summary>Optional instruction passed to the assistant.</summary>
+    [ObservableProperty]
+    public partial string Instruction { get; set; } = string.Empty;
+
     /// <summary>Registered assistants.</summary>
     public ObservableCollection<AssistantItem> Assistants { get; } = [];
 
@@ -163,8 +196,89 @@ public sealed partial class AssistantsViewModel : ObservableObject
 
     /// <summary>The selected assistant.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RunForCurrentCommand), nameof(RunForAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunForCurrentCommand), nameof(RunForAllCommand), nameof(RunForFileCommand))]
     public partial AssistantItem? SelectedAssistant { get; set; }
+
+    /// <summary>Models of the selected assistant; only the current one until <see cref="LoadModelsAsync"/> ran.</summary>
+    public ObservableCollection<string> Models { get; } = [];
+
+    /// <summary>The model of the selected assistant.</summary>
+    [ObservableProperty]
+    public partial string? SelectedModel { get; set; }
+
+    /// <summary>True when the selected assistant has a choice of models.</summary>
+    public bool HasModels => SelectedAssistant?.Assistant is IModelMergeAssistant;
+
+    partial void OnSelectedAssistantChanged(AssistantItem? value)
+    {
+        _updatingModels = true;
+        Models.Clear();
+        if (value?.Assistant is IModelMergeAssistant m)
+        {
+            string current = m.Model ?? m.AutomaticModelLabel ?? "(none)";
+            Models.Add(current);
+            AddModels(m);
+            SelectedModel = current;
+        }
+
+        _updatingModels = false;
+        OnPropertyChanged(nameof(HasModels));
+    }
+
+    partial void OnSelectedModelChanged(string? value)
+    {
+        if (!_updatingModels && value is not null && SelectedAssistant?.Assistant is IModelMergeAssistant m)
+        {
+            m.Model = value == m.AutomaticModelLabel ? null : value;
+        }
+    }
+
+    /// <summary>Fetches the model list of the selected assistant (once; a failure is tried again next time).</summary>
+    public async Task LoadModelsAsync()
+    {
+        if (SelectedAssistant?.Assistant is not IModelMergeAssistant m || !_modelLists.TryAdd(m.Id, []))
+        {
+            return;
+        }
+
+        StatusText = "Loading models…";
+        try
+        {
+            using CancellationTokenSource cts = new(TimeSpan.FromSeconds(45));
+            IReadOnlyList<string> models = await Task.Run(() => m.ListModelsAsync(cts.Token), cts.Token).ConfigureAwait(true);
+            _modelLists[m.Id] = models;
+            if (ReferenceEquals(SelectedAssistant?.Assistant, m))
+            {
+                AddModels(m);
+            }
+
+            StatusText = $"{models.Count} model(s) available.";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            StatusText = $"Could not list the models: {ex.Message}";
+        }
+        finally
+        {
+            if (_modelLists[m.Id].Count == 0)
+            {
+                _modelLists.Remove(m.Id);
+            }
+        }
+    }
+
+    private void AddModels(IModelMergeAssistant m)
+    {
+        // Added next to the current entry, never cleared: the drop-down is open while this runs.
+        IEnumerable<string> automatic = m.AutomaticModelLabel is { } label ? [label] : [];
+        foreach (string model in automatic.Concat(_modelLists.GetValueOrDefault(m.Id, [])))
+        {
+            if (!Models.Contains(model))
+            {
+                Models.Add(model);
+            }
+        }
+    }
 
     /// <summary>The selected proposal (previewed).</summary>
     [ObservableProperty]
@@ -172,7 +286,7 @@ public sealed partial class AssistantsViewModel : ObservableObject
 
     /// <summary>True while an assistant runs.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RunForCurrentCommand), nameof(RunForAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunForCurrentCommand), nameof(RunForAllCommand), nameof(RunForFileCommand), nameof(CancelRunCommand))]
     public partial bool IsBusy { get; set; }
 
     /// <summary>Status line of the panel.</summary>
@@ -210,10 +324,12 @@ public sealed partial class AssistantsViewModel : ObservableObject
     /// <summary>Notifies that the active document changed.</summary>
     public void OnDocumentChanged()
     {
+        _runCts?.Cancel();
         ClearProposals();
         OnPropertyChanged(nameof(IsMergeOpen));
         RunForCurrentCommand.NotifyCanExecuteChanged();
         RunForAllCommand.NotifyCanExecuteChanged();
+        RunForFileCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanRun() => !IsBusy && SelectedAssistant is not null && _document() is MergeDocument;
@@ -246,31 +362,121 @@ public sealed partial class AssistantsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRun))]
     public Task RunForAllAsync() => _document() is MergeDocument doc ? RunAsync(doc, []) : Task.CompletedTask;
 
-    private async Task RunAsync(MergeDocument doc, IReadOnlyList<int> regions)
+    /// <summary>Runs the selected assistant on the merge as a whole: all changes, resolved ones included.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    public Task RunForFileAsync()
+    {
+        if (_document() is not MergeDocument doc)
+        {
+            return Task.CompletedTask;
+        }
+
+        int[] changes = [.. doc.Session.Regions.Where(r => r.IsChange).Select(r => r.Index)];
+        if (changes.Length == 0)
+        {
+            StatusText = "The files do not differ.";
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(doc, changes, true);
+    }
+
+    private async Task RunAsync(MergeDocument doc, IReadOnlyList<int> regions, bool wholeFile = false)
     {
         IMergeAssistant assistant = SelectedAssistant!.Assistant;
+        string? instruction = string.IsNullOrWhiteSpace(Instruction) ? null : Instruction.Trim();
+        if (instruction is null && assistant.Capabilities.HasFlag(MergeAssistantCapabilities.RequiresUserInstruction))
+        {
+            StatusText = $"{assistant.DisplayName} needs an instruction.";
+            return;
+        }
+
         IsBusy = true;
-        StatusText = $"Running {assistant.DisplayName}…";
         ClearProposals();
-        _runCts?.Cancel();
-        _runCts = new CancellationTokenSource();
+        using CancellationTokenSource cts = new();
+        _runCts = cts;
         try
         {
-            MergeAssistantRequest request = new() { Snapshot = doc.CreateSnapshot(), TargetRegionIds = regions };
-            MergeAssistantRunResult run = await _plugins.Manager.RunAssistantAsync(assistant, request, null, _runCts.Token).ConfigureAwait(true);
-            ShowResult(doc, run.Result, assistant.DisplayName);
+            // Taken before asking for consent: what is described is what is sent.
+            MergeAssistantRequest request = new() { Snapshot = doc.CreateSnapshot(), TargetRegionIds = regions, UserInstruction = instruction };
+            if (wholeFile)
+            {
+                request = request with { Options = new Dictionary<string, string> { [MergeAssistantOptions.Scope] = MergeAssistantOptions.WholeFile } };
+            }
+
+            RegionResolution[] baseline = [.. Enumerable.Range(0, doc.Session.Regions.Count).Select(doc.Session.GetResolution)];
+            if (!await HasConsentAsync(assistant, request, doc).ConfigureAwait(true))
+            {
+                StatusText = "Not sent.";
+                return;
+            }
+
+            cts.Token.ThrowIfCancellationRequested();
+            StatusText = $"Running {Name(assistant)}…";
+            TimeSpan? timeout = (assistant as IExternalMergeAssistant)?.GetTimeout(request);
+            MergeAssistantRunResult run = await _plugins.Manager.RunAssistantAsync(assistant, request, timeout, cts.Token).ConfigureAwait(true);
+            cts.Token.ThrowIfCancellationRequested();
+            ShowResult(doc, run.Result, assistant.DisplayName, baseline);
             StatusText = run.Succeeded
-                ? $"{run.Result.Proposals.Count} proposal(s) from {assistant.DisplayName} in {run.Elapsed.TotalMilliseconds:0} ms"
+                ? $"{run.Result.Proposals.Count} proposal(s) from {Name(assistant)} in {FormatElapsed(run.Elapsed)}"
                 : $"{assistant.DisplayName} failed — see diagnostics";
         }
         catch (OperationCanceledException)
         {
             StatusText = "Cancelled.";
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Describe/GetTimeout are plugin code running outside the guarded runner.
+            StatusText = $"{assistant.DisplayName} failed: {ex.Message}";
+        }
         finally
         {
+            _runCts = null;
             IsBusy = false;
         }
+    }
+
+    /// <summary>Stops the running assistant.</summary>
+    [RelayCommand(CanExecute = nameof(IsBusy))]
+    public void CancelRun() => _runCts?.Cancel();
+
+    private static string Name(IMergeAssistant assistant)
+        => assistant is IModelMergeAssistant { Model: { } model } ? $"{assistant.DisplayName}, {model}" : assistant.DisplayName;
+
+    private static string FormatElapsed(TimeSpan t)
+        => t.TotalSeconds < 1 ? $"{t.TotalMilliseconds:0} ms" : string.Create(CultureInfo.InvariantCulture, $"{t.TotalSeconds:0.0} s");
+
+    /// <summary>Asks before data leaves the process; remembered for this merge, assistant and destination until the merge is closed.</summary>
+    private async Task<bool> HasConsentAsync(IMergeAssistant assistant, MergeAssistantRequest request, MergeDocument doc)
+    {
+        if (!assistant.Capabilities.HasFlag(MergeAssistantCapabilities.UsesNetwork) && assistant is not IExternalMergeAssistant)
+        {
+            return true;
+        }
+
+        AssistantDisclosure d = (assistant as IExternalMergeAssistant)?.Describe(request)
+            ?? new AssistantDisclosure("a service chosen by the plugin", "Possibly the full text and names of all input files and the output.");
+        bool wholeFile = request.IsWholeFile();
+        if (_consents.Contains((assistant.Id, d.Destination, true, doc)) || (!wholeFile && _consents.Contains((assistant.Id, d.Destination, false, doc))))
+        {
+            return true;
+        }
+
+        if (Ask is null)
+        {
+            return false;
+        }
+
+        string message = $"{assistant.DisplayName} sends text from this merge to:\n{d.Destination}\n\n{d.Data}\n\n"
+            + $"Allowing this also covers further requests {(wholeFile ? "about this file" : "about single conflicts")} to the same destination while this merge is open.";
+        if (await Ask("Send merge text to an assistant?", message, ["Send", "Cancel"]).ConfigureAwait(true) != 0)
+        {
+            return false;
+        }
+
+        _consents.Add((assistant.Id, d.Destination, wholeFile, doc));
+        return true;
     }
 
     /// <summary>Shows proposals offered by a plugin command; completes with the number accepted once all are decided.</summary>
@@ -282,7 +488,7 @@ public sealed partial class AssistantsViewModel : ObservableObject
         }
 
         ClearProposals();
-        ShowResult(doc, result, source);
+        ShowResult(doc, result, source, null);
         if (Proposals.Count == 0)
         {
             return Task.FromResult(0);
@@ -294,7 +500,7 @@ public sealed partial class AssistantsViewModel : ObservableObject
         return _offer.Task;
     }
 
-    private void ShowResult(MergeDocument doc, MergeAssistantResult result, string source)
+    private void ShowResult(MergeDocument doc, MergeAssistantResult result, string source, RegionResolution[]? baseline)
     {
         Core.Merge.MergeOutput output = doc.OutputSource.Output;
         foreach (ResolutionProposal p in result.Proposals)
@@ -311,7 +517,7 @@ public sealed partial class AssistantsViewModel : ObservableObject
             string label = doc.Session.Regions[p.RegionId].IsConflict
                 ? $"Conflict {conflictNo} · output line {range.Start + 1}"
                 : $"Region {p.RegionId} · output line {range.Start + 1}";
-            Proposals.Add(new ProposalItem(p, source, label, lines, kinds));
+            Proposals.Add(new ProposalItem(p, source, label, lines, kinds, doc, baseline?[p.RegionId] ?? doc.Session.GetResolution(p.RegionId)));
         }
 
         foreach (AssistantDiagnostic d in result.Diagnostics)
@@ -388,6 +594,14 @@ public sealed partial class AssistantsViewModel : ObservableObject
             return;
         }
 
+        if (!ReferenceEquals(doc, item.Document) || !item.IsCurrent)
+        {
+            item.State = ProposalState.Stale;
+            Message?.Invoke(this, $"{item.RegionLabel} changed since the proposal was made; run the assistant again.");
+            CompleteOfferIfDone();
+            return;
+        }
+
         int applied = doc.Session.ApplyProposals([item.Proposal]);
         item.State = applied > 0 ? ProposalState.Accepted : ProposalState.Rejected;
         if (applied > 0)
@@ -428,14 +642,16 @@ public sealed partial class AssistantsViewModel : ObservableObject
             return;
         }
 
-        int applied = doc.Session.ApplyProposals(pending.Select(p => p.Proposal));
+        List<ProposalItem> usable = [.. pending.Where(p => ReferenceEquals(p.Document, doc) && p.IsCurrent)];
+        int applied = usable.Count == 0 ? 0 : doc.Session.ApplyProposals(usable.Select(p => p.Proposal));
         foreach (ProposalItem p in pending)
         {
-            p.State = ProposalState.Accepted;
+            p.State = usable.Contains(p) ? ProposalState.Accepted : ProposalState.Stale;
         }
 
         _offerAccepted += applied;
-        Message?.Invoke(this, $"Applied {applied} proposal(s) (Ctrl+Z to undo).");
+        int stale = pending.Count - usable.Count;
+        Message?.Invoke(this, $"Applied {applied} proposal(s) (Ctrl+Z to undo)." + (stale > 0 ? $" {stale} out of date." : string.Empty));
         CompleteOfferIfDone();
     }
 

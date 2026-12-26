@@ -18,6 +18,9 @@ public partial class AssistantsPanel : UserControl
         PreviewView.DecorationSources.Add(_previewDecorations);
         CloseButton.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         DocsButton.Click += (_, _) => DocsRequested?.Invoke(this, EventArgs.Empty);
+        ModelCombo.DropDownOpened += (_, _) => _ = _vm?.LoadModelsAsync();
+        // The list takes what its proposals need, up to half; the preview gets the rest.
+        ResultGrid.SizeChanged += (_, e) => ProposalList.MaxHeight = Math.Max(80, e.NewSize.Height / 2);
         DataContextChanged += (_, _) => Attach(DataContext as AssistantsViewModel);
     }
 

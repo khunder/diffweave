@@ -214,14 +214,27 @@ public partial class DiffTextView : Control
         }
     }
 
-    /// <summary>Width of the gutter (line numbers + markers).</summary>
+    /// <summary>Width in characters of the gutter column for <see cref="GutterLabel"/>s; 0 hides it.</summary>
+    public int GutterLabelColumns
+    {
+        get;
+        set
+        {
+            field = value;
+            InvalidateVisual();
+        }
+    }
+
+    private double LabelWidth => GutterLabelColumns == 0 ? 0 : (GutterLabelColumns * _charWidth) + 6;
+
+    /// <summary>Width of the gutter (line numbers + labels + markers).</summary>
     public double GutterWidth
     {
         get
         {
             EnsureMetrics();
             double numbers = ShowLineNumbers ? (Math.Max(3, DigitCount(LineCount)) * _charWidth) + 10 : 0;
-            return numbers + MarkerWidth + 1;
+            return numbers + LabelWidth + MarkerWidth + 1;
         }
     }
 
@@ -701,7 +714,22 @@ public partial class DiffTextView : Control
             {
                 IBrush brush = row.Line == _caret.Line && IsFocused ? _palette.LineNumberCurrent : _palette.LineNumber;
                 FormattedText num = new((row.Line + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, FontSize * 0.9, brush);
-                context.DrawText(num, new Point(markerLeft - 4 - num.Width, row.Top + ((frame.RowHeight - num.Height) / 2)));
+                context.DrawText(num, new Point(markerLeft - LabelWidth - 4 - num.Width, row.Top + ((frame.RowHeight - num.Height) / 2)));
+            }
+        }
+
+        if (GutterLabelColumns > 0)
+        {
+            foreach (GutterLabel label in frame.Decorations.Labels)
+            {
+                foreach (VisualRow row in frame.RowsOfLine(label.Line))
+                {
+                    if (row.Segment == 0)
+                    {
+                        FormattedText text = new(label.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _typeface, FontSize * 0.9, _palette.MarkBrush(label.Kind));
+                        context.DrawText(text, new Point(markerLeft - LabelWidth + 3, row.Top + ((frame.RowHeight - text.Height) / 2)));
+                    }
+                }
             }
         }
 
